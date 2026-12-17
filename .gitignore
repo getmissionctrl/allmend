@@ -55,3 +55,8 @@ app/src-tauri/binaries/
 # the third-party notices the desktop bundles carry, written by app/scripts/notices.ts
 app/src-tauri/notices/
 
+
+# nix / direnv
+.direnv/
+result
+result-*
