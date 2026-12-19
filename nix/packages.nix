@@ -71,7 +71,7 @@ let
   # Tauri's Linux system libraries (the apt list in .github/workflows/check.yml).
   tauriLibs =
     with pkgs;
-    lib.optionals stdenv.isLinux [
+    lib.optionals stdenv.hostPlatform.isLinux [
       webkitgtk_4_1
       gtk3
       glib
@@ -125,9 +125,9 @@ let
         cargo-about
         pkg-config
       ]
-      ++ lib.optionals stdenv.isLinux [ wrapGAppsHook3 ];
+      ++ lib.optionals stdenv.hostPlatform.isLinux [ wrapGAppsHook3 ];
 
-    buildInputs = tauriLibs ++ lib.optionals (!stdenv.isLinux) [ pkgs.aws-lc ];
+    buildInputs = tauriLibs ++ lib.optionals (!stdenv.hostPlatform.isLinux) [ pkgs.aws-lc ];
 
     # The web build imports the WebAssembly core (`make wasm`), which the app's `npm run build`
     # (Tauri's beforeBuildCommand) doesn't build itself.
@@ -155,7 +155,7 @@ let
     # Wrap only the app: the `allmend` sidecar beside it is copied to
     # ~/.local/share/allmend/bin for agents, and must stay the real binary, not a wrapper script.
     dontWrapGApps = true;
-    postFixup = lib.optionalString stdenv.isLinux ''
+    postFixup = lib.optionalString stdenv.hostPlatform.isLinux ''
       # ALLMEND_LAUNCH_PATH: see postPatch. WEBKIT_DISABLE_DMABUF_RENDERER: WebKitGTK's DMA-BUF
       # renderer misbehaves on some GPUs/compositors.
       wrapGApp "$out/bin/allmend-app" \
