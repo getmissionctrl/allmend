@@ -10,8 +10,12 @@
     };
   };
 
-  outputs = { self, nixpkgs, flake-utils, rust-overlay }:
-    flake-utils.lib.eachDefaultSystem (system:
+  outputs = { self, nixpkgs, flake-utils, rust-overlay }@inputs:
+    {
+      # services.allmend-server: the sync server (remote MCP at /mcp) with a local SeaweedFS.
+      nixosModules.default = import ./nix/module.nix { inherit (self) packages; inherit inputs; };
+    }
+    // flake-utils.lib.eachDefaultSystem (system:
       let
         pkgs = import nixpkgs {
           inherit system;
@@ -23,7 +27,7 @@
         rust = pkgs.rust-bin.fromRustupToolchainFile ./rust-toolchain.toml;
 
         # Tauri's Linux system libraries (the apt list in .github/workflows/check.yml).
-        tauriLibs = with pkgs; lib.optionals stdenv.isLinux [
+        tauriLibs = with pkgs; lib.optionals stdenv.hostPlatform.isLinux [
           webkitgtk_4_1
           gtk3
           glib
@@ -48,6 +52,13 @@
 
         apps.default = flake-utils.lib.mkApp { drv = allmendPkgs.allmend-app; };
 
+        checks = nixpkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
+          allmend-server = import ./nix/test.nix {
+            inherit pkgs;
+            module = self.nixosModules.default;
+          };
+        };
+
         devShells.default = pkgs.mkShell {
           nativeBuildInputs = with pkgs; [
             pkg-config
@@ -61,7 +72,7 @@
             wasm-bindgen-cli_0_2_130 # must match the =0.2.130 pin in Cargo.toml
             gnumake
             git
-          ] ++ lib.optionals stdenv.isLinux [
+          ] ++ lib.optionals stdenv.hostPlatform.isLinux [
             # Desktop e2e (make app-e2e-desktop): tauri-driver drives WebKitWebDriver under Xvfb.
             webkitgtk_4_1 # provides WebKitWebDriver
             xvfb-run
@@ -74,7 +85,7 @@
             # The Makefile's `tools` gate (scripts/setup.sh --ensure) insists on mise; this shell
             # already provides every tool it checks for, so skip it the way `make setup` does.
             export ALLMEND_SETUP=1
-          '' + lib.optionalString stdenv.isLinux ''
+          '' + lib.optionalString stdenv.hostPlatform.isLinux ''
             export GIO_MODULE_DIR="${pkgs.glib-networking}/lib/gio/modules/"
             export XDG_DATA_DIRS="${pkgs.gsettings-desktop-schemas}/share/gsettings-schemas/${pkgs.gsettings-desktop-schemas.name}:${pkgs.gtk3}/share/gsettings-schemas/${pkgs.gtk3.name}:$XDG_DATA_DIRS"
             export LD_LIBRARY_PATH="${lib.makeLibraryPath tauriLibs}:$LD_LIBRARY_PATH"
@@ -83,6 +94,6 @@
           '';
         };
 
-        formatter = pkgs.nixfmt-rfc-style;
+        formatter = pkgs.nixfmt;
       });
 }
