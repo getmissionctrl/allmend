@@ -39,8 +39,15 @@
           openssl
           dbus
         ];
+        allmendPkgs = import ./nix/packages.nix { inherit pkgs rust; };
       in
       {
+        packages = allmendPkgs // {
+          default = allmendPkgs.allmend-app;
+        };
+
+        apps.default = flake-utils.lib.mkApp { drv = allmendPkgs.allmend-app; };
+
         devShells.default = pkgs.mkShell {
           nativeBuildInputs = with pkgs; [
             pkg-config
