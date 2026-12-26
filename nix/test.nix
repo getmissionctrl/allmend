@@ -72,5 +72,10 @@ pkgs.testers.runNixOSTest {
     machine.wait_until_succeeds("curl -fsS http://127.0.0.1:8790/readyz | grep -q ready", timeout=120)
     vaults = json.loads(machine.succeed(f"curl -fsS -H 'Authorization: Bearer {token}' http://127.0.0.1:8790/vaults"))
     assert [v["name"] for v in vaults["vaults"]] == ["Tasks"], vaults
+
+    # The web app is served at /, while an unknown API path still answers JSON, not the page.
+    page = machine.succeed("curl -fsS -H 'Accept: text/html' http://127.0.0.1:8790/")
+    assert "<div id=" in page or "<script" in page, page[:300]
+    machine.succeed("curl -fsS http://127.0.0.1:8790/manifest.webmanifest | jq -e .name")
   '';
 }

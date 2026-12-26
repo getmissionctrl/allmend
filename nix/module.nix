@@ -40,6 +40,7 @@ let
       level = cfg.logLevel;
     };
     signup.mode = cfg.signupMode;
+    web = lib.optionalAttrs cfg.web.enable { dir = "${cfg.web.package}"; };
     proxy.trust_forwarded_for = cfg.trustForwardedFor;
     storage = {
       vaults = {
@@ -144,6 +145,20 @@ in
       default = flake.packages.${system}.allmend-server;
       defaultText = lib.literalExpression "allmend.packages.\${system}.allmend-server";
       description = "The allmend-server package.";
+    };
+
+    web = {
+      enable = mkOption {
+        type = types.bool;
+        default = true;
+        description = "Serve the web app at / (`[web] dir`): sign in from a browser or phone.";
+      };
+      package = mkOption {
+        type = types.package;
+        default = flake.packages.${system}.allmend-web;
+        defaultText = lib.literalExpression "allmend.packages.\${system}.allmend-web";
+        description = "The web app build (a folder with its index.html).";
+      };
     };
 
     publicUrl = mkOption {

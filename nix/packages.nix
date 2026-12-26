@@ -89,12 +89,62 @@ let
   appNpmDeps = pkgs.fetchNpmDeps {
     name = "allmend-app-npm-deps";
     src = "${src}/app";
-    hash = "sha256-O0yoBtQWnI15IOprRlYkKo9660IxP/yQTq4x2rjkSaI=";
+    hash = "sha256-wqGiOdWDb6hb0bV4vfaEkIpSrqkenUr6up0+UGViEKM=";
   };
   wasmJsNpmDeps = pkgs.fetchNpmDeps {
     name = "allmend-wasm-js-npm-deps";
     src = "${src}/crates/vault-wasm/js";
     hash = "sha256-KVV4BjfX62pl4cIIktArbyExeXqxhwYo5bOm9mGZwz8=";
+  };
+
+  # The web build's WebAssembly core and pdf module (`make wasm`); shared by the desktop app's and
+  # the web app's builds.
+  buildWasm = ''
+    cp -r ${wasmJsNpmDeps} "$TMPDIR/wasm-js-npm-cache"
+    chmod -R u+w "$TMPDIR/wasm-js-npm-cache"
+    (cd crates/vault-wasm/js && npm ci --offline --ignore-scripts --cache "$TMPDIR/wasm-js-npm-cache")
+
+    cargo build -p vault-wasm -p pdf-wasm --profile wasm-release \
+      --target wasm32-unknown-unknown --offline -j "$NIX_BUILD_CORES"
+    out_dir=target/wasm32-unknown-unknown/wasm-release
+    wasm-bindgen --target web --out-dir crates/vault-wasm/pkg "$out_dir/vault_wasm.wasm"
+    wasm-bindgen --target web --out-dir crates/pdf-wasm/pkg "$out_dir/pdf_wasm.wasm"
+  '';
+
+  # The web app (app/ built for the browser: `npm run build`, its dist/), for allmend-server's
+  # `[web] dir` to serve at / (R-3.8.19). A Rust package only for cargo's vendored crates, which
+  # the WebAssembly build needs.
+  allmend-web = rustPlatform.buildRustPackage {
+    pname = "allmend-web";
+    inherit version src cargoLock;
+
+    npmDeps = appNpmDeps;
+    npmRoot = "app";
+
+    nativeBuildInputs = with pkgs; [
+      nodejs_26
+      npmHooks.npmConfigHook
+      wasm-bindgen-cli_0_2_130 # must match the =0.2.130 pin in Cargo.toml
+    ];
+
+    buildPhase = ''
+      runHook preBuild
+      ${buildWasm}
+      (cd app && npm run build)
+      runHook postBuild
+    '';
+    doCheck = false;
+    installPhase = ''
+      runHook preInstall
+      cp -r app/dist "$out"
+      test -f "$out/index.html"
+      runHook postInstall
+    '';
+
+    meta = meta // {
+      description = "Allmend's web app, for allmend-server to serve";
+      platforms = lib.platforms.all;
+    };
   };
 
   allmend-app = rustPlatform.buildRustPackage {
@@ -132,15 +182,7 @@ let
     # The web build imports the WebAssembly core (`make wasm`), which the app's `npm run build`
     # (Tauri's beforeBuildCommand) doesn't build itself.
     preBuild = ''
-      cp -r ${wasmJsNpmDeps} "$TMPDIR/wasm-js-npm-cache"
-      chmod -R u+w "$TMPDIR/wasm-js-npm-cache"
-      (cd crates/vault-wasm/js && npm ci --offline --ignore-scripts --cache "$TMPDIR/wasm-js-npm-cache")
-
-      cargo build -p vault-wasm -p pdf-wasm --profile wasm-release \
-        --target wasm32-unknown-unknown --offline -j "$NIX_BUILD_CORES"
-      out_dir=target/wasm32-unknown-unknown/wasm-release
-      wasm-bindgen --target web --out-dir crates/vault-wasm/pkg "$out_dir/vault_wasm.wasm"
-      wasm-bindgen --target web --out-dir crates/pdf-wasm/pkg "$out_dir/pdf_wasm.wasm"
+      ${buildWasm}
 
       # The sidecar, where `bundle.externalBin: ["binaries/allmend"]` expects it.
       install -Dm755 ${allmend}/bin/allmend \
@@ -179,5 +221,5 @@ let
   };
 in
 {
-  inherit allmend allmend-server allmend-app;
+  inherit allmend allmend-server allmend-app allmend-web;
 }
